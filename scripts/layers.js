@@ -565,7 +565,7 @@ export function initLayers(map, initialLayerIds) {
           specialised: category.specialised,
           categoryOrder: category.order,
           title: lyr.name,
-          searchText: `${lyr.name} ${category.label} ${rawService}`.toLowerCase(),
+          searchText: lyr.name.toLowerCase(),
           serviceDescription,
           meta: lyr,
           url: serviceURL,
