@@ -342,16 +342,20 @@ html, body {
 .layer-row:has(.layer-item.active) { background: var(--brand-tint); }
 .layer-row:has(.layer-item.active):hover { background: var(--brand-tint); }
 .layer-item .layer-check {
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--border);
-  border-radius: 3px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--brand);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: 11px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
+.layer-row:hover .layer-check,
 .layer-item.active .layer-check {
   background: var(--brand);
   border-color: var(--brand);

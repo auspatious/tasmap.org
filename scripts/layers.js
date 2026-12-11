@@ -78,6 +78,13 @@ function createCheckIcon() {
   return icon;
 }
 
+function createPlusIcon() {
+  const icon = document.createElement('i');
+  icon.className = 'fa-solid fa-plus';
+  icon.setAttribute('aria-hidden', 'true');
+  return icon;
+}
+
 function createInfoButton(layer, onOpenInfo) {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -106,11 +113,13 @@ function createBrowseLayerRow(layer, isActive, onToggle, onOpenInfo) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = isActive ? 'layer-item active' : 'layer-item';
+  btn.title = isActive ? 'Remove from map' : 'Add to map';
   btn.setAttribute('aria-pressed', String(isActive));
+  btn.setAttribute('aria-label', isActive ? `Remove ${layer.title} from map` : `Add ${layer.title} to map`);
 
   const check = document.createElement('span');
   check.className = 'layer-check';
-  if (isActive) check.appendChild(createCheckIcon());
+  check.appendChild(isActive ? createCheckIcon() : createPlusIcon());
 
   const name = document.createElement('span');
   name.className = 'layer-name';
@@ -395,18 +404,19 @@ export function initLayers(map, initialLayerIds) {
 
   function updateLayerListUI() {
     for (const row of listEl.querySelectorAll('.layer-row')) {
+      const layer = layersById.get(row.dataset.layerId);
       const isActive = activeLayerIds.includes(row.dataset.layerId);
       const btn = row.querySelector('.layer-item');
       if (!btn) continue;
       btn.classList.toggle('active', isActive);
+      btn.title = isActive ? 'Remove from map' : 'Add to map';
       btn.setAttribute('aria-pressed', String(isActive));
+      if (layer) {
+        btn.setAttribute('aria-label', isActive ? `Remove ${layer.title} from map` : `Add ${layer.title} to map`);
+      }
       const check = btn.querySelector('.layer-check');
       if (check) {
-        if (isActive) {
-          check.replaceChildren(createCheckIcon());
-        } else {
-          check.replaceChildren();
-        }
+        check.replaceChildren(isActive ? createCheckIcon() : createPlusIcon());
       }
     }
 
