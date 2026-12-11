@@ -1,5 +1,6 @@
 README.md
-cloudflare.config.ts
+wrangler.jsonc
 .assetsignore
 .gitignore
 .git
+.DS_Store

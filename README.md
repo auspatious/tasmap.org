@@ -17,10 +17,12 @@ Then open `http://localhost:8000`.
 
 ## Deployment
 
-Hosted as static assets on Cloudflare Workers (`tasmap`):
+Hosted as static assets on Cloudflare Workers (`tasmap`). Pushes to `main` auto-deploy via Cloudflare Workers Builds.
+
+For manual deployment (if needed):
 
 ```bash
-cf deploy .
+npx wrangler deploy
 ```
 
 ## History
