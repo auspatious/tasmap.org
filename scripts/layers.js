@@ -1,12 +1,15 @@
 import {
   CANONICAL_SERVICE_PRIORITY,
   CORE_CATEGORIES,
+  HIGHLIGHT_LAYERS,
   LIST_REST,
   POPULAR_LAYER_MATCHERS,
+  SELECTABLE_LAYERS,
   SERVICE_CATEGORY_MAP,
   SPECIALISED_CATEGORIES,
   SPECIALISED_SERVICE_PATTERNS
 } from './config.js';
+import { initLayerInfo } from './layer-info.js';
 import { setParam } from './url-state.js';
 
 const categoryByKey = new Map([
@@ -75,12 +78,34 @@ function createCheckIcon() {
   return icon;
 }
 
-function createLayerButton(layer, isActive, onToggle) {
+function createInfoButton(layer, onOpenInfo) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'layer-info-btn';
+  btn.title = 'Layer info & legend';
+  btn.setAttribute('aria-label', `Info for ${layer.title}`);
+
+  const icon = document.createElement('i');
+  icon.className = 'fa-solid fa-circle-info';
+  icon.setAttribute('aria-hidden', 'true');
+  btn.appendChild(icon);
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onOpenInfo(layer);
+  });
+  return btn;
+}
+
+function createBrowseLayerRow(layer, isActive, onToggle, onOpenInfo) {
+  const row = document.createElement('div');
+  row.className = 'layer-row';
+  row.dataset.layerId = layer.id;
+  row.dataset.search = layer.searchText;
+
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = isActive ? 'layer-item active' : 'layer-item';
-  btn.dataset.layerId = layer.id;
-  btn.dataset.search = layer.searchText;
   btn.setAttribute('aria-pressed', String(isActive));
 
   const check = document.createElement('span');
@@ -93,7 +118,9 @@ function createLayerButton(layer, isActive, onToggle) {
 
   btn.append(check, name);
   btn.addEventListener('click', () => onToggle(layer.id));
-  return btn;
+
+  row.append(btn, createInfoButton(layer, onOpenInfo));
+  return row;
 }
 
 function createGroupElement({ key, label, collapsed = true, isPopular = false, totalCount = null }) {
@@ -146,7 +173,7 @@ function createGroupElement({ key, label, collapsed = true, isPopular = false, t
 
 export function initLayers(map, initialLayerIds) {
   const layersById = new Map();
-  const activeLayerIds = new Set();
+  let activeLayerIds = [];
 
   const listEl = document.getElementById('layer-list');
   const activeSection = document.getElementById('sidebar-active');
@@ -156,6 +183,11 @@ export function initLayers(map, initialLayerIds) {
   const filterInput = document.getElementById('filter');
   const filterClear = document.getElementById('searchclear');
   const filterStatus = document.getElementById('filter-status');
+
+  const layerInfo = initLayerInfo({
+    isLayerActive: (layerId) => activeLayerIds.includes(layerId),
+    onToggleLayer: (layerId) => toggleLayer(layerId)
+  });
 
   function addLayerToMap(layer) {
     const srcId = `overlay-${layer.id}`;
@@ -183,12 +215,193 @@ export function initLayers(map, initialLayerIds) {
     }
   }
 
+  function syncMapLayerOrder() {
+    const beforeId = [...SELECTABLE_LAYERS, ...HIGHLIGHT_LAYERS].find(id => map.getLayer(id));
+    for (let i = activeLayerIds.length - 1; i >= 0; i -= 1) {
+      const lyrId = `overlay-layer-${activeLayerIds[i]}`;
+      if (map.getLayer(lyrId)) {
+        map.moveLayer(lyrId, beforeId);
+      }
+    }
+  }
+
+  function syncLayersParam() {
+    setParam('layers', activeLayerIds.length > 0 ? activeLayerIds.join(';') : null);
+  }
+
+  function setLayerVisibility(layerId, visible) {
+    const layer = layersById.get(layerId);
+    if (!layer) return;
+
+    layer.visible = visible;
+    const lyrId = `overlay-layer-${layerId}`;
+    if (map.getLayer(lyrId)) {
+      map.setLayoutProperty(lyrId, 'visibility', visible ? 'visible' : 'none');
+    }
+
+    const row = activeList.querySelector(`.active-layer-row[data-layer-id="${CSS.escape(layerId)}"]`);
+    if (row) {
+      row.classList.toggle('layer-hidden', !visible);
+      const checkbox = row.querySelector('.active-vis-checkbox');
+      if (checkbox) checkbox.checked = visible;
+    }
+  }
+
+  function removeLayer(layerId) {
+    const idx = activeLayerIds.indexOf(layerId);
+    if (idx === -1) return;
+
+    removeLayerFromMap(layerId);
+    activeLayerIds.splice(idx, 1);
+    updateLayerListUI();
+    syncLayersParam();
+  }
+
+  function toggleLayer(layerId) {
+    const layer = layersById.get(layerId);
+    if (!layer) return;
+
+    if (activeLayerIds.includes(layerId)) {
+      removeLayer(layerId);
+      return;
+    }
+
+    addLayerToMap(layer);
+    activeLayerIds.unshift(layerId);
+    syncMapLayerOrder();
+    updateLayerListUI();
+    syncLayersParam();
+  }
+
+  function moveActiveLayer(layerId, delta) {
+    const idx = activeLayerIds.indexOf(layerId);
+    const nextIdx = idx + delta;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= activeLayerIds.length) return;
+
+    const [moved] = activeLayerIds.splice(idx, 1);
+    activeLayerIds.splice(nextIdx, 0, moved);
+    syncMapLayerOrder();
+    updateLayerListUI();
+    syncLayersParam();
+
+    const handle = activeList.querySelector(
+      `.active-layer-row[data-layer-id="${CSS.escape(layerId)}"] .drag-handle`
+    );
+    handle?.focus();
+  }
+
+  let dragState = null;
+
+  function createActiveLayerRow(layer) {
+    const row = document.createElement('div');
+    row.className = layer.visible ? 'active-layer-row' : 'active-layer-row layer-hidden';
+    row.dataset.layerId = layer.id;
+    row.dataset.search = layer.searchText;
+
+    const dragHandle = document.createElement('button');
+    dragHandle.type = 'button';
+    dragHandle.className = 'drag-handle';
+    dragHandle.title = 'Drag to reorder (or press Up/Down arrows)';
+    dragHandle.setAttribute('aria-label', `Reorder ${layer.title}`);
+    const grip = document.createElement('i');
+    grip.className = 'fa-solid fa-grip-vertical';
+    grip.setAttribute('aria-hidden', 'true');
+    dragHandle.appendChild(grip);
+
+    dragHandle.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        moveActiveLayer(layer.id, -1);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        moveActiveLayer(layer.id, 1);
+      }
+    });
+
+    dragHandle.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      dragState = { row, pointerId: e.pointerId };
+      row.classList.add('dragging');
+      dragHandle.setPointerCapture?.(e.pointerId);
+    });
+
+    dragHandle.addEventListener('pointermove', (e) => {
+      if (!dragState || dragState.row !== row) return;
+      const siblings = [...activeList.querySelectorAll('.active-layer-row:not(.dragging)')]
+        .filter(el => el.style.display !== 'none');
+
+      const insertBefore = siblings.find((sib) => {
+        const rect = sib.getBoundingClientRect();
+        return e.clientY < rect.top + rect.height / 2;
+      });
+
+      if (insertBefore) {
+        if (row.nextElementSibling !== insertBefore) {
+          activeList.insertBefore(row, insertBefore);
+        }
+      } else if (siblings.length > 0 && row.nextElementSibling !== null) {
+        activeList.appendChild(row);
+      }
+    });
+
+    function finishDrag(e) {
+      if (!dragState || dragState.row !== row) return;
+      if (dragHandle.hasPointerCapture?.(e.pointerId)) {
+        dragHandle.releasePointerCapture(e.pointerId);
+      }
+      row.classList.remove('dragging');
+      dragState = null;
+
+      const domOrder = [...activeList.querySelectorAll('.active-layer-row')]
+        .map(el => el.dataset.layerId);
+      const remaining = activeLayerIds.filter(id => !domOrder.includes(id));
+      activeLayerIds = [...domOrder, ...remaining];
+      syncMapLayerOrder();
+      syncLayersParam();
+    }
+
+    dragHandle.addEventListener('pointerup', finishDrag);
+    dragHandle.addEventListener('pointercancel', finishDrag);
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'active-vis-checkbox';
+    checkbox.checked = layer.visible;
+    checkbox.title = 'Toggle layer visibility';
+    checkbox.setAttribute('aria-label', `Show ${layer.title}`);
+    checkbox.addEventListener('change', () => setLayerVisibility(layer.id, checkbox.checked));
+
+    const name = document.createElement('span');
+    name.className = 'layer-name';
+    name.textContent = layer.title;
+    name.addEventListener('click', () => setLayerVisibility(layer.id, !layer.visible));
+
+    const infoBtn = createInfoButton(layer, layerInfo.openLayerInfo);
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'active-remove-btn';
+    removeBtn.title = 'Remove layer';
+    removeBtn.setAttribute('aria-label', `Remove ${layer.title}`);
+    const removeIcon = document.createElement('i');
+    removeIcon.className = 'fa-solid fa-xmark';
+    removeIcon.setAttribute('aria-hidden', 'true');
+    removeBtn.appendChild(removeIcon);
+    removeBtn.addEventListener('click', () => removeLayer(layer.id));
+
+    row.append(dragHandle, checkbox, name, infoBtn, removeBtn);
+    return row;
+  }
+
   function updateLayerListUI() {
-    for (const el of listEl.querySelectorAll('.layer-item')) {
-      const isActive = activeLayerIds.has(el.dataset.layerId);
-      el.classList.toggle('active', isActive);
-      el.setAttribute('aria-pressed', String(isActive));
-      const check = el.querySelector('.layer-check');
+    for (const row of listEl.querySelectorAll('.layer-row')) {
+      const isActive = activeLayerIds.includes(row.dataset.layerId);
+      const btn = row.querySelector('.layer-item');
+      if (!btn) continue;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+      const check = btn.querySelector('.layer-check');
       if (check) {
         if (isActive) {
           check.replaceChildren(createCheckIcon());
@@ -204,7 +417,7 @@ export function initLayers(map, initialLayerIds) {
       if (badge) badge.textContent = activeCount > 0 ? String(activeCount) : '';
     }
 
-    if (activeLayerIds.size === 0) {
+    if (activeLayerIds.length === 0) {
       activeList.replaceChildren();
       if (activeHeading) activeHeading.textContent = 'Active Layers';
       activeClearBtn?.classList.add('hidden');
@@ -212,41 +425,26 @@ export function initLayers(map, initialLayerIds) {
       return;
     }
 
-    if (activeHeading) activeHeading.textContent = `Active Layers (${activeLayerIds.size})`;
+    if (activeHeading) activeHeading.textContent = `Active Layers (${activeLayerIds.length})`;
     activeClearBtn?.classList.remove('hidden');
     activeSection.classList.remove('hidden');
 
     const frag = document.createDocumentFragment();
     for (const id of activeLayerIds) {
       const layer = layersById.get(id);
-      if (layer) frag.appendChild(createLayerButton(layer, true, toggleLayer));
+      if (layer) frag.appendChild(createActiveLayerRow(layer));
     }
     activeList.replaceChildren(frag);
     applyFilter();
-  }
-
-  function toggleLayer(layerId) {
-    const layer = layersById.get(layerId);
-    if (!layer) return;
-
-    if (activeLayerIds.has(layerId)) {
-      removeLayerFromMap(layerId);
-      activeLayerIds.delete(layerId);
-    } else {
-      addLayerToMap(layer);
-      activeLayerIds.add(layerId);
-    }
-    updateLayerListUI();
-    setParam('layers', activeLayerIds.size > 0 ? [...activeLayerIds].join(';') : null);
   }
 
   function clearAllActiveLayers() {
     for (const id of activeLayerIds) {
       removeLayerFromMap(id);
     }
-    activeLayerIds.clear();
+    activeLayerIds = [];
     updateLayerListUI();
-    setParam('layers', null);
+    syncLayersParam();
   }
 
   function applyFilter() {
@@ -257,7 +455,7 @@ export function initLayers(map, initialLayerIds) {
       return tokens.every(t => text.includes(t));
     };
 
-    for (const el of activeList.querySelectorAll('.layer-item')) {
+    for (const el of activeList.querySelectorAll('.active-layer-row')) {
       el.style.display = (!hasQuery || matches(el)) ? '' : 'none';
     }
 
@@ -273,7 +471,7 @@ export function initLayers(map, initialLayerIds) {
 
       const inSpecialised = Boolean(group.closest('.specialised-groups'));
       let hasVisible = false;
-      for (const el of group.querySelectorAll('.layer-group-items .layer-item')) {
+      for (const el of group.querySelectorAll('.layer-group-items .layer-row')) {
         const match = !hasQuery || matches(el);
         el.style.display = match ? '' : 'none';
         if (match) {
@@ -349,6 +547,7 @@ export function initLayers(map, initialLayerIds) {
         const resp = await fetch(`${serviceURL}?f=pjson`);
         if (!resp.ok) throw new Error(`${serviceURL} returned ${resp.status}`);
         const data = await resp.json();
+        const serviceDescription = data.serviceDescription || data.description || '';
         return (data.layers || []).map(lyr => ({
           id: `${label}-${service.name}-${lyr.id}`,
           rawService,
@@ -358,6 +557,7 @@ export function initLayers(map, initialLayerIds) {
           categoryOrder: category.order,
           title: lyr.name,
           searchText: `${lyr.name} ${category.label} ${rawService}`.toLowerCase(),
+          serviceDescription,
           meta: lyr,
           url: serviceURL,
           type: 'esri',
@@ -381,7 +581,6 @@ export function initLayers(map, initialLayerIds) {
         }
       }
 
-      // Deduplicate repeated layer titles within merged categories (respecting canonical service priority)
       const prioritised = [...allDiscovered].sort((a, b) =>
         servicePriority(a.rawService) - servicePriority(b.rawService)
       );
@@ -436,7 +635,7 @@ export function initLayers(map, initialLayerIds) {
           isPopular: true
         });
         for (const layer of popularLayers) {
-          itemsEl.appendChild(createLayerButton(layer, false, toggleLayer));
+          itemsEl.appendChild(createBrowseLayerRow(layer, false, toggleLayer, layerInfo.openLayerInfo));
         }
         frag.appendChild(groupEl);
       }
@@ -449,7 +648,7 @@ export function initLayers(map, initialLayerIds) {
           totalCount: bucket.layers.length
         });
         for (const layer of bucket.layers) {
-          itemsEl.appendChild(createLayerButton(layer, false, toggleLayer));
+          itemsEl.appendChild(createBrowseLayerRow(layer, false, toggleLayer, layerInfo.openLayerInfo));
         }
         frag.appendChild(groupEl);
       }
@@ -494,7 +693,7 @@ export function initLayers(map, initialLayerIds) {
             totalCount: bucket.layers.length
           });
           for (const layer of bucket.layers) {
-            itemsEl.appendChild(createLayerButton(layer, false, toggleLayer));
+            itemsEl.appendChild(createBrowseLayerRow(layer, false, toggleLayer, layerInfo.openLayerInfo));
           }
           container.appendChild(groupEl);
         }
@@ -506,7 +705,15 @@ export function initLayers(map, initialLayerIds) {
       listEl.replaceChildren(frag);
 
       for (const id of initialLayerIds) {
-        if (layersById.has(id)) toggleLayer(id);
+        const layer = layersById.get(id);
+        if (layer && !activeLayerIds.includes(id)) {
+          addLayerToMap(layer);
+          activeLayerIds.push(id);
+        }
+      }
+      if (activeLayerIds.length > 0) {
+        syncMapLayerOrder();
+        updateLayerListUI();
       }
     } catch (err) {
       listEl.replaceChildren(createStatusMessage('Failed to load layers.'));
@@ -516,6 +723,6 @@ export function initLayers(map, initialLayerIds) {
 
   return {
     load: () => discoverEsriLayers(LIST_REST, 'Public', 'list'),
-    getActiveLayers: () => [...activeLayerIds].map(id => layersById.get(id)).filter(Boolean)
+    getActiveLayers: () => activeLayerIds.map(id => layersById.get(id)).filter(Boolean)
   };
 }
