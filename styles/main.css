@@ -409,7 +409,8 @@ html, body {
   min-width: 0;
 }
 
-.layer-info-btn {
+.layer-info-btn,
+.active-settings-btn {
   background: none;
   border: none;
   color: var(--text-muted);
@@ -427,8 +428,12 @@ html, body {
 }
 .layer-row:hover .layer-info-btn,
 .active-layer-row:hover .layer-info-btn,
+.active-layer-row:hover .active-settings-btn,
 .layer-info-btn:hover,
-.layer-info-btn:focus-visible {
+.layer-info-btn:focus-visible,
+.active-settings-btn:hover,
+.active-settings-btn:focus-visible,
+.active-settings-btn.open {
   opacity: 1;
   color: var(--brand);
   background: rgba(242, 79, 38, 0.1);
@@ -437,9 +442,8 @@ html, body {
 /* ---- Active layers rows ---- */
 .active-layer-row {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 4px 5px 2px;
+  flex-direction: column;
+  padding: 0;
   margin-bottom: 0;
   background: var(--brand-tint);
   border: 1px solid rgba(242, 79, 38, 0.28);
@@ -447,6 +451,64 @@ html, body {
   font-size: 13px;
   line-height: 1.35;
   color: var(--text);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.active-layer-main {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 4px 5px 2px;
+}
+.active-layer-settings {
+  padding: 8px 10px;
+  border-top: 1px solid rgba(242, 79, 38, 0.18);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+.active-layer-settings.hidden { display: none; }
+.layer-setting-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+.layer-setting-row label {
+  min-width: 48px;
+  font-weight: 500;
+}
+.opacity-slider {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+.opacity-value {
+  min-width: 34px;
+  text-align: right;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.style-select {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-family: inherit;
+  font-size: 12px;
+}
+.layer-scale-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: 11px;
 }
 .active-layer-row.dragging {
   border-color: var(--brand);
