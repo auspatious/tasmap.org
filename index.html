@@ -57,8 +57,12 @@
           <input id="filter" type="text" placeholder="Filter layers..." aria-label="Filter layers">
           <button type="button" id="searchclear" title="Clear filter" aria-label="Clear layer filter"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
+        <div id="filter-status" class="filter-status hidden" aria-live="polite"></div>
         <div class="sidebar-active hidden" id="sidebar-active">
-          <h4>Active Layers</h4>
+          <div class="sidebar-section-header">
+            <h4>Active Layers</h4>
+            <button type="button" id="active-clear-btn" class="text-btn hidden">Clear all</button>
+          </div>
           <div id="active-layer-list"></div>
         </div>
         <div class="sidebar-layers">
