@@ -41,6 +41,7 @@
           <i class="fa-solid fa-magnifying-glass search-icon" aria-hidden="true"></i>
           <div id="search-results" class="search-results" role="listbox" aria-label="Search results"></div>
         </div>
+        <button type="button" class="nav-btn" id="share-btn" title="Share map" aria-label="Share map"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button>
         <button type="button" class="nav-btn" id="about-btn" title="About" aria-label="About tasmap.org"><i class="fa-solid fa-circle-question" aria-hidden="true"></i></button>
         <button type="button" class="nav-btn desktop-only" id="list-btn" title="Toggle layers" aria-label="Toggle layers"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></button>
         <a class="nav-btn" id="reset-btn" href="/" title="Reset map" aria-label="Reset map"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></a>
@@ -122,6 +123,40 @@
         <div class="modal-body" id="layer-info-body"></div>
         <div class="modal-footer">
           <button type="button" id="layer-info-toggle-btn" class="primary-btn">Add to map</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="share-dialog" class="modal-dialog" aria-labelledby="share-title">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h2 id="share-title">Share this map</h2>
+          <button type="button" class="modal-close" id="share-close" aria-label="Close share dialog">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p>Copy this link to share your current view, basemap, and active layers.</p>
+          <p id="share-summary" class="share-summary"></p>
+          <div class="share-link-row">
+            <input id="share-url-input" type="text" readonly aria-label="Share link">
+            <button type="button" id="share-copy-btn" class="primary-btn"><i class="fa-solid fa-copy" aria-hidden="true"></i> <span>Copy share link</span></button>
+          </div>
+          <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="reset-dialog" class="modal-dialog modal-dialog-sm" aria-labelledby="reset-title">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h2 id="reset-title">Reset map?</h2>
+          <button type="button" class="modal-close" id="reset-close" aria-label="Close reset dialog">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p>Are you sure you want to clear all active layers and return to the default map view?</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="reset-cancel-btn" class="secondary-btn">Cancel</button>
+          <button type="button" id="reset-confirm-btn" class="primary-btn">Reset map</button>
         </div>
       </div>
     </dialog>
