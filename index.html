@@ -110,6 +110,22 @@
       </div>
     </dialog>
 
+    <dialog id="layer-info-dialog" class="modal-dialog" aria-labelledby="layer-info-title">
+      <div class="modal-box">
+        <div class="modal-header">
+          <div class="modal-header-title">
+            <h2 id="layer-info-title">Layer details</h2>
+            <span id="layer-info-category" class="layer-info-category"></span>
+          </div>
+          <button type="button" class="modal-close" id="layer-info-close" aria-label="Close layer details">&times;</button>
+        </div>
+        <div class="modal-body" id="layer-info-body"></div>
+        <div class="modal-footer">
+          <button type="button" id="layer-info-toggle-btn" class="primary-btn">Add to map</button>
+        </div>
+      </div>
+    </dialog>
+
     <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/maplibre-gl-basemaps@0.1.3/lib/index.js"></script>
     <script type="module" src="scripts/main.js"></script>
