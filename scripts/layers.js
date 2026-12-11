@@ -183,6 +183,7 @@ function createGroupElement({ key, label, collapsed = true, isPopular = false, t
 export function initLayers(map, initialLayerIds) {
   const layersById = new Map();
   let activeLayerIds = [];
+  const expandedSettingsIds = new Set();
 
   const listEl = document.getElementById('layer-list');
   const activeSection = document.getElementById('sidebar-active');
@@ -205,7 +206,12 @@ export function initLayers(map, initialLayerIds) {
       `&size=512,512&format=png32&transparent=true&layers=show:${layer.meta.id}&f=image`;
 
     map.addSource(srcId, { type: 'raster', tiles: [tileUrl], tileSize: 512 });
-    map.addLayer({ id: lyrId, type: 'raster', source: srcId });
+    map.addLayer({
+      id: lyrId,
+      type: 'raster',
+      source: srcId,
+      paint: { 'raster-opacity': layer.opacity ?? 1 }
+    });
 
     layer.added = true;
     layer.visible = true;
@@ -221,6 +227,7 @@ export function initLayers(map, initialLayerIds) {
     if (layer) {
       layer.added = false;
       layer.visible = false;
+      layer.opacity = 1;
     }
   }
 
@@ -256,12 +263,36 @@ export function initLayers(map, initialLayerIds) {
     }
   }
 
+  function setLayerOpacity(layerId, opacity) {
+    const layer = layersById.get(layerId);
+    if (!layer) return;
+
+    const clamped = Math.min(1, Math.max(0, opacity));
+    layer.opacity = clamped;
+    const lyrId = `overlay-layer-${layerId}`;
+    if (map.getLayer(lyrId)) {
+      map.setPaintProperty(lyrId, 'raster-opacity', clamped);
+    }
+  }
+
+  function zoomToLayerMinScale(layer) {
+    const minScale = Number(layer.meta?.minScale) || 0;
+    if (minScale <= 0) return;
+
+    const latRad = (map.getCenter().lat * Math.PI) / 180;
+    const targetZoom = Math.min(18, Math.log2((591657527.59 * Math.cos(latRad)) / minScale) + 0.4);
+    if (map.getZoom() < targetZoom) {
+      map.easeTo({ zoom: targetZoom });
+    }
+  }
+
   function removeLayer(layerId) {
     const idx = activeLayerIds.indexOf(layerId);
     if (idx === -1) return;
 
     removeLayerFromMap(layerId);
     activeLayerIds.splice(idx, 1);
+    expandedSettingsIds.delete(layerId);
     updateLayerListUI();
     syncLayersParam();
   }
@@ -385,6 +416,21 @@ export function initLayers(map, initialLayerIds) {
     name.textContent = layer.title;
     name.addEventListener('click', () => setLayerVisibility(layer.id, !layer.visible));
 
+    const mainBar = document.createElement('div');
+    mainBar.className = 'active-layer-main';
+
+    const settingsExpanded = expandedSettingsIds.has(layer.id);
+    const settingsBtn = document.createElement('button');
+    settingsBtn.type = 'button';
+    settingsBtn.className = settingsExpanded ? 'active-settings-btn open' : 'active-settings-btn';
+    settingsBtn.title = 'Layer settings';
+    settingsBtn.setAttribute('aria-label', `Settings for ${layer.title}`);
+    settingsBtn.setAttribute('aria-expanded', String(settingsExpanded));
+    const settingsIcon = document.createElement('i');
+    settingsIcon.className = 'fa-solid fa-sliders';
+    settingsIcon.setAttribute('aria-hidden', 'true');
+    settingsBtn.appendChild(settingsIcon);
+
     const infoBtn = createInfoButton(layer, layerInfo.openLayerInfo);
 
     const removeBtn = document.createElement('button');
@@ -398,7 +444,82 @@ export function initLayers(map, initialLayerIds) {
     removeBtn.appendChild(removeIcon);
     removeBtn.addEventListener('click', () => removeLayer(layer.id));
 
-    row.append(dragHandle, checkbox, name, infoBtn, removeBtn);
+    mainBar.append(dragHandle, checkbox, name, settingsBtn, infoBtn, removeBtn);
+
+    const settingsPanel = document.createElement('div');
+    settingsPanel.className = settingsExpanded ? 'active-layer-settings' : 'active-layer-settings hidden';
+
+    const opacityRow = document.createElement('div');
+    opacityRow.className = 'layer-setting-row';
+    const opacityLabel = document.createElement('label');
+    opacityLabel.textContent = 'Opacity';
+    const pct = Math.round((layer.opacity ?? 1) * 100);
+    const opacitySlider = document.createElement('input');
+    opacitySlider.type = 'range';
+    opacitySlider.className = 'opacity-slider';
+    opacitySlider.min = '0';
+    opacitySlider.max = '100';
+    opacitySlider.step = '5';
+    opacitySlider.value = String(pct);
+    opacitySlider.setAttribute('aria-label', `Opacity for ${layer.title}`);
+    const opacityValue = document.createElement('span');
+    opacityValue.className = 'opacity-value';
+    opacityValue.textContent = `${pct}%`;
+
+    opacitySlider.addEventListener('input', () => {
+      const val = Number(opacitySlider.value);
+      opacityValue.textContent = `${val}%`;
+      setLayerOpacity(layer.id, val / 100);
+    });
+    opacityRow.append(opacityLabel, opacitySlider, opacityValue);
+    settingsPanel.appendChild(opacityRow);
+
+    if (Array.isArray(layer.styles) && layer.styles.length > 1) {
+      const styleRow = document.createElement('div');
+      styleRow.className = 'layer-setting-row';
+      const styleLabel = document.createElement('label');
+      styleLabel.textContent = 'Style';
+      const styleSelect = document.createElement('select');
+      styleSelect.className = 'style-select';
+      styleSelect.setAttribute('aria-label', `Style for ${layer.title}`);
+      for (const s of layer.styles) {
+        const opt = document.createElement('option');
+        opt.value = s.name ?? s;
+        opt.textContent = s.title ?? s.name ?? s;
+        if ((layer.activeStyle ?? '') === opt.value) opt.selected = true;
+        styleSelect.appendChild(opt);
+      }
+      styleRow.append(styleLabel, styleSelect);
+      settingsPanel.appendChild(styleRow);
+    }
+
+    if (layer.meta?.minScale > 0) {
+      const scaleRow = document.createElement('div');
+      scaleRow.className = 'layer-scale-row';
+      const scaleText = document.createElement('span');
+      scaleText.textContent = `Visible from 1:${Number(layer.meta.minScale).toLocaleString()}`;
+      const zoomBtn = document.createElement('button');
+      zoomBtn.type = 'button';
+      zoomBtn.className = 'text-btn';
+      zoomBtn.textContent = 'Zoom in';
+      zoomBtn.addEventListener('click', () => zoomToLayerMinScale(layer));
+      scaleRow.append(scaleText, zoomBtn);
+      settingsPanel.appendChild(scaleRow);
+    }
+
+    settingsBtn.addEventListener('click', () => {
+      const nowHidden = settingsPanel.classList.toggle('hidden');
+      const isOpen = !nowHidden;
+      settingsBtn.classList.toggle('open', isOpen);
+      settingsBtn.setAttribute('aria-expanded', String(isOpen));
+      if (isOpen) {
+        expandedSettingsIds.add(layer.id);
+      } else {
+        expandedSettingsIds.delete(layer.id);
+      }
+    });
+
+    row.append(mainBar, settingsPanel);
     return row;
   }
 
@@ -452,6 +573,7 @@ export function initLayers(map, initialLayerIds) {
       removeLayerFromMap(id);
     }
     activeLayerIds = [];
+    expandedSettingsIds.clear();
     updateLayerListUI();
     syncLayersParam();
   }
@@ -571,7 +693,8 @@ export function initLayers(map, initialLayerIds) {
           url: serviceURL,
           type: 'esri',
           added: false,
-          visible: false
+          visible: false,
+          opacity: 1
         }));
       }));
 
