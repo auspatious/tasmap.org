@@ -184,7 +184,8 @@ html, body {
   color: var(--text);
   font-size: 13px;
 }
-.search-result-item:hover { background: var(--surface-hover); }
+.search-result-item:hover,
+.search-result-item.active { background: var(--surface-hover); }
 .search-result-item:last-child { border-bottom: none; }
 
 /* ---- Layout ---- */
@@ -287,6 +288,11 @@ html, body {
 }
 
 .layer-item {
+  width: 100%;
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  text-align: left;
   padding: 6px 8px;
   border-radius: 4px;
   cursor: pointer;
@@ -493,22 +499,24 @@ html, body {
 .data-pane tbody tr.highlighted { background: var(--row-highlight); }
 
 /* ---- Modal ---- */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,.45);
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.modal-dialog {
+  margin: auto;
+  border: none;
+  padding: 0;
+  background: transparent;
+  max-width: 600px;
+  width: 90%;
+  max-height: 80vh;
+  overflow: visible;
 }
-.modal-overlay.hidden { display: none; }
+.modal-dialog::backdrop {
+  background: rgba(0,0,0,.45);
+}
 .modal-box {
   background: var(--surface);
   color: var(--text);
   border-radius: 8px;
-  max-width: 600px;
-  width: 90%;
+  width: 100%;
   max-height: 80vh;
   overflow-y: auto;
   box-shadow: 0 8px 32px rgba(0,0,0,.3);
@@ -649,6 +657,22 @@ html, body {
 .maplibregl-ctrl-basemaps .basemap:hover {
   transform: scale(1.12);
   z-index: 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+#navbar :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 
 @media print {
