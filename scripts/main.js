@@ -103,6 +103,12 @@ aboutDialog.addEventListener('click', (e) => {
   if (e.target === aboutDialog) aboutDialog.close();
 });
 
+document.getElementById('reset-btn')?.addEventListener('click', (e) => {
+  if (!window.confirm('Are you sure you want to reset the map and clear all layers?')) {
+    e.preventDefault();
+  }
+});
+
 map.on('moveend', () => syncViewHash(map));
 
 map.on('load', () => {
