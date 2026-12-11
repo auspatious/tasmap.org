@@ -659,6 +659,7 @@ export function initLayers(map, initialLayerIds) {
     if (active && (active.matches('input, textarea, select') || active.isContentEditable)) return;
     e.preventDefault();
     document.getElementById('sidebar')?.classList.remove('hidden');
+    document.getElementById('container')?.classList.remove('sidebar-collapsed');
     filterInput.focus();
   });
 

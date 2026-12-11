@@ -9,6 +9,7 @@ import {
 import { initIdentify } from './identify.js';
 import { initLayers } from './layers.js';
 import { initSearch } from './search.js';
+import { initShare } from './share.js';
 import { getInitialBasemap, getInitialLayerIds, parseInitialView, setParam, syncViewHash } from './url-state.js';
 
 const { maplibregl, MaplibreGLBasemapsControl } = window;
@@ -78,11 +79,20 @@ const basemapObserver = new MutationObserver(() => {
 const layers = initLayers(map, initialLayerIds);
 initIdentify(map, layers.getActiveLayers);
 initSearch(map);
+initShare(map, {
+  getBasemap: () => activeBaseMap,
+  getActiveLayers: layers.getActiveLayers
+});
 
-// Sidebar toggle + smooth canvas resize
+// Sidebar toggle + sliding overlay state
+const containerEl = document.getElementById('container');
 const sidebar = document.getElementById('sidebar');
+function setSidebarOpen(isOpen) {
+  sidebar.classList.toggle('hidden', !isOpen);
+  containerEl.classList.toggle('sidebar-collapsed', !isOpen);
+}
 function toggleSidebar() {
-  sidebar.classList.toggle('hidden');
+  setSidebarOpen(sidebar.classList.contains('hidden'));
 }
 
 document.getElementById('sidebar-hide-btn').addEventListener('click', toggleSidebar);
@@ -90,7 +100,7 @@ document.getElementById('sidebar-toggle-btn').addEventListener('click', toggleSi
 document.getElementById('list-btn').addEventListener('click', toggleSidebar);
 
 if (window.innerWidth <= 768) {
-  sidebar.classList.add('hidden');
+  setSidebarOpen(false);
 }
 
 new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
@@ -103,10 +113,19 @@ aboutDialog.addEventListener('click', (e) => {
   if (e.target === aboutDialog) aboutDialog.close();
 });
 
+// Reset map confirmation dialog
+const resetDialog = document.getElementById('reset-dialog');
 document.getElementById('reset-btn')?.addEventListener('click', (e) => {
-  if (!window.confirm('Are you sure you want to reset the map and clear all layers?')) {
-    e.preventDefault();
-  }
+  e.preventDefault();
+  resetDialog?.showModal();
+});
+document.getElementById('reset-close')?.addEventListener('click', () => resetDialog?.close());
+document.getElementById('reset-cancel-btn')?.addEventListener('click', () => resetDialog?.close());
+document.getElementById('reset-confirm-btn')?.addEventListener('click', () => {
+  window.location.assign('/');
+});
+resetDialog?.addEventListener('click', (e) => {
+  if (e.target === resetDialog) resetDialog.close();
 });
 
 map.on('moveend', () => syncViewHash(map));
