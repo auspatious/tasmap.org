@@ -589,6 +589,10 @@ html, body {
     background: rgba(27, 29, 33, 0.82);
     color: var(--text-secondary);
   }
+  .maplibregl-ctrl-attrib-button {
+    background-color: transparent;
+    filter: invert(0.88);
+  }
   .maplibregl-ctrl-attrib a {
     color: var(--text);
   }

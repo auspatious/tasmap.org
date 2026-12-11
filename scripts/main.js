@@ -23,7 +23,8 @@ const map = new maplibregl.Map({
   center,
   zoom,
   maxZoom: 20,
-  maxPitch: 85
+  maxPitch: 85,
+  attributionControl: false
 });
 
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-left');
@@ -40,7 +41,17 @@ const basemapControl = new MaplibreGLBasemapsControl({
   expandDirection: 'top'
 });
 map.addControl(basemapControl, 'bottom-right');
+map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 map.addControl(new maplibregl.TerrainControl({ source: 'terrainDEM', exaggeration: TERRAIN_EXAGGERATION }), 'top-left');
+
+function collapseAttribution() {
+  const attrib = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+  if (attrib) {
+    attrib.removeAttribute('open');
+    attrib.classList.remove('maplibregl-compact-show');
+  }
+}
+collapseAttribution();
 
 let activeBaseMap = initialBase;
 const basemapObserver = new MutationObserver(() => {
@@ -107,4 +118,5 @@ map.on('load', () => {
   }
 
   layers.load();
+  collapseAttribution();
 });
