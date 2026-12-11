@@ -292,6 +292,44 @@ export function initLayers(map, initialLayerIds) {
 
   let dragState = null;
 
+  document.addEventListener('pointermove', (e) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    const { row } = dragState;
+    const siblings = [...activeList.querySelectorAll('.active-layer-row:not(.dragging)')]
+      .filter(el => el.style.display !== 'none');
+
+    const insertBefore = siblings.find((sib) => {
+      const rect = sib.getBoundingClientRect();
+      return e.clientY < rect.top + rect.height / 2;
+    });
+
+    if (insertBefore) {
+      if (row.nextElementSibling !== insertBefore) {
+        activeList.insertBefore(row, insertBefore);
+      }
+    } else if (siblings.length > 0 && row.nextElementSibling !== null) {
+      activeList.appendChild(row);
+    }
+  });
+
+  function finishDrag(e) {
+    if (!dragState) return;
+    if (e?.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
+    dragState.row.classList.remove('dragging');
+    dragState = null;
+
+    const domOrder = [...activeList.querySelectorAll('.active-layer-row')]
+      .map(el => el.dataset.layerId);
+    const remaining = activeLayerIds.filter(id => !domOrder.includes(id));
+    activeLayerIds = [...domOrder, ...remaining];
+    syncMapLayerOrder();
+    syncLayersParam();
+  }
+
+  document.addEventListener('pointerup', finishDrag);
+  document.addEventListener('pointercancel', finishDrag);
+  window.addEventListener('blur', finishDrag);
+
   function createActiveLayerRow(layer) {
     const row = document.createElement('div');
     row.className = layer.visible ? 'active-layer-row' : 'active-layer-row layer-hidden';
@@ -323,46 +361,7 @@ export function initLayers(map, initialLayerIds) {
       e.preventDefault();
       dragState = { row, pointerId: e.pointerId };
       row.classList.add('dragging');
-      dragHandle.setPointerCapture?.(e.pointerId);
     });
-
-    dragHandle.addEventListener('pointermove', (e) => {
-      if (!dragState || dragState.row !== row) return;
-      const siblings = [...activeList.querySelectorAll('.active-layer-row:not(.dragging)')]
-        .filter(el => el.style.display !== 'none');
-
-      const insertBefore = siblings.find((sib) => {
-        const rect = sib.getBoundingClientRect();
-        return e.clientY < rect.top + rect.height / 2;
-      });
-
-      if (insertBefore) {
-        if (row.nextElementSibling !== insertBefore) {
-          activeList.insertBefore(row, insertBefore);
-        }
-      } else if (siblings.length > 0 && row.nextElementSibling !== null) {
-        activeList.appendChild(row);
-      }
-    });
-
-    function finishDrag(e) {
-      if (!dragState || dragState.row !== row) return;
-      if (dragHandle.hasPointerCapture?.(e.pointerId)) {
-        dragHandle.releasePointerCapture(e.pointerId);
-      }
-      row.classList.remove('dragging');
-      dragState = null;
-
-      const domOrder = [...activeList.querySelectorAll('.active-layer-row')]
-        .map(el => el.dataset.layerId);
-      const remaining = activeLayerIds.filter(id => !domOrder.includes(id));
-      activeLayerIds = [...domOrder, ...remaining];
-      syncMapLayerOrder();
-      syncLayersParam();
-    }
-
-    dragHandle.addEventListener('pointerup', finishDrag);
-    dragHandle.addEventListener('pointercancel', finishDrag);
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
