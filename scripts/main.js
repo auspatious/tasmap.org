@@ -35,23 +35,33 @@ map.addControl(new maplibregl.GeolocateControl({
 }), 'top-left');
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
+const attributionControl = new maplibregl.AttributionControl({ compact: true });
+map.addControl(attributionControl, 'bottom-right');
+
 const basemapControl = new MaplibreGLBasemapsControl({
   basemaps: BASEMAP_CONFIGS,
   initialBasemap: initialBase,
   expandDirection: 'top'
 });
 map.addControl(basemapControl, 'bottom-right');
-map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 map.addControl(new maplibregl.TerrainControl({ source: 'terrainDEM', exaggeration: TERRAIN_EXAGGERATION }), 'top-left');
 
+let userToggledAttribution = false;
+const attribEl = attributionControl._container;
+if (attribEl) {
+  attribEl.querySelector('.maplibregl-ctrl-attrib-button')?.addEventListener('click', () => {
+    userToggledAttribution = true;
+  }, { once: true });
+}
+
 function collapseAttribution() {
-  const attrib = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
-  if (attrib) {
-    attrib.removeAttribute('open');
-    attrib.classList.remove('maplibregl-compact-show');
-  }
+  if (userToggledAttribution || !attribEl) return;
+  attribEl.classList.add('maplibregl-compact');
+  attribEl.classList.remove('maplibregl-compact-show');
+  attribEl.removeAttribute('open');
 }
 collapseAttribution();
+map.once('idle', collapseAttribution);
 
 let activeBaseMap = initialBase;
 const basemapObserver = new MutationObserver(() => {
