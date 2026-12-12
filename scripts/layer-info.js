@@ -82,7 +82,12 @@ export function initLayerInfo({ isLayerActive, onToggleLayer }) {
 
   async function fetchLayerMetadata(layer, signal) {
     if (layerMetaCache.has(layer.id)) return layerMetaCache.get(layer.id);
-    const resp = await fetch(`${layer.url}/${layer.meta.id}?f=pjson`, { signal });
+    if (layer.type !== 'esri' && layer.type !== 'geojson') return null;
+
+    const metaUrl = layer.type === 'geojson'
+      ? `${layer.url}?f=pjson`
+      : `${layer.url}/${layer.meta.id}?f=pjson`;
+    const resp = await fetch(metaUrl, { signal });
     if (!resp.ok) throw new Error(`Metadata returned ${resp.status}`);
     const data = await resp.json();
     layerMetaCache.set(layer.id, data);
@@ -90,6 +95,7 @@ export function initLayerInfo({ isLayerActive, onToggleLayer }) {
   }
 
   async function fetchServiceLegend(layer, signal) {
+    if (layer.type !== 'esri') return null;
     if (serviceLegendCache.has(layer.url)) return serviceLegendCache.get(layer.url);
     const resp = await fetch(`${layer.url}/legend?f=pjson`, { signal });
     if (!resp.ok) throw new Error(`Legend returned ${resp.status}`);
@@ -109,11 +115,18 @@ export function initLayerInfo({ isLayerActive, onToggleLayer }) {
     bodyEl.replaceChildren(wrap);
   }
 
+  function createVectorSwatch(geomType, color) {
+    const swatch = document.createElement('span');
+    swatch.className = `layer-legend-swatch swatch-${geomType || 'polygon'}`;
+    swatch.style.setProperty('--swatch-color', color || '#F24F26');
+    return swatch;
+  }
+
   function renderDetails(layer, meta, legendMap, hadError) {
     const frag = document.createDocumentFragment();
 
-    const descRaw = meta?.description || layer.serviceDescription || '';
-    const descText = htmlToPlainText(descRaw) || 'No description provided by The LIST.';
+    const descRaw = meta?.description || layer.serviceDescription || layer.description || '';
+    const descText = htmlToPlainText(descRaw) || 'No description provided.';
 
     const descHeading = document.createElement('h3');
     descHeading.textContent = 'Description';
@@ -124,7 +137,7 @@ export function initLayerInfo({ isLayerActive, onToggleLayer }) {
     if (hadError) {
       const note = document.createElement('p');
       note.className = 'layer-info-note';
-      note.textContent = 'Some live metadata could not be loaded from The LIST right now.';
+      note.textContent = 'Some live metadata could not be loaded right now.';
       frag.appendChild(note);
     }
 
@@ -133,13 +146,18 @@ export function initLayerInfo({ isLayerActive, onToggleLayer }) {
     const metaGrid = document.createElement('div');
     metaGrid.className = 'layer-info-meta';
 
-    const geomType = meta?.geometryType ? (GEOMETRY_LABELS[meta.geometryType] || meta.geometryType.replace(/^esriGeometry/, '')) : 'Raster / Map layer';
+    const geomType = meta?.geometryType
+      ? (GEOMETRY_LABELS[meta.geometryType] || meta.geometryType.replace(/^esriGeometry/, ''))
+      : (layer.type === 'geojson'
+        ? (layer.geomType ? layer.geomType[0].toUpperCase() + layer.geomType.slice(1) : 'Vector')
+        : 'Raster / Tile layer');
     metaGrid.appendChild(createMetaBadge('Geometry', geomType));
     metaGrid.appendChild(createMetaBadge('Visible scale', formatScaleRange(meta?.minScale ?? layer.meta?.minScale, meta?.maxScale ?? layer.meta?.maxScale)));
-    metaGrid.appendChild(createMetaBadge('Service', `Public/${layer.rawService} (#${layer.meta.id})`));
+    const serviceLabel = layer.serviceLabel || (layer.rawService ? `Public/${layer.rawService} (#${layer.meta.id})` : layer.categoryLabel);
+    metaGrid.appendChild(createMetaBadge('Source', serviceLabel));
     frag.append(detailsHeading, metaGrid);
 
-    const legendItems = legendMap?.get(layer.meta.id) || [];
+    const legendItems = layer.meta ? (legendMap?.get(layer.meta.id) || []) : [];
     if (legendItems.length > 0) {
       const legendHeading = document.createElement('h3');
       legendHeading.textContent = `Legend (${legendItems.length})`;
@@ -164,32 +182,59 @@ export function initLayerInfo({ isLayerActive, onToggleLayer }) {
       }
 
       frag.append(legendHeading, legendList);
+    } else if (layer.type === 'geojson') {
+      const legendHeading = document.createElement('h3');
+      legendHeading.textContent = 'Legend';
+      const legendList = document.createElement('ul');
+      legendList.className = 'layer-legend-list';
+      const li = document.createElement('li');
+      li.className = 'layer-legend-item';
+      li.append(createVectorSwatch(layer.geomType, layer.color));
+      const label = document.createElement('span');
+      label.textContent = layer.title;
+      li.appendChild(label);
+      legendList.appendChild(li);
+      frag.append(legendHeading, legendList);
     }
 
     const sourceHeading = document.createElement('h3');
     sourceHeading.textContent = 'Source & Links';
-    const copyrightText = htmlToPlainText(meta?.copyrightText || '') || '© the LIST, State of Tasmania';
+    const copyrightText = htmlToPlainText(meta?.copyrightText || layer.attribution || '') || '© the LIST, State of Tasmania';
     const copyrightP = document.createElement('p');
     copyrightP.textContent = copyrightText;
 
-    const restUrl = `${layer.url}/${layer.meta.id}`;
     const linksList = document.createElement('ul');
     linksList.className = 'layer-info-links';
+    const seenUrls = new Set();
 
-    const seenUrls = new Set([restUrl, LISTDATA_URL]);
-    const restLi = document.createElement('li');
-    restLi.appendChild(createExternalLink(restUrl, 'ArcGIS REST layer metadata'));
-    const listdataLi = document.createElement('li');
-    listdataLi.appendChild(createExternalLink(LISTDATA_URL, 'LISTdata Open Data portal'));
-    linksList.append(restLi, listdataLi);
+    const addLink = (href, label) => {
+      if (!href || seenUrls.has(href)) return;
+      seenUrls.add(href);
+      const li = document.createElement('li');
+      li.appendChild(createExternalLink(href, label));
+      linksList.appendChild(li);
+    };
+
+    if (layer.type === 'esri') {
+      addLink(`${layer.url}/${layer.meta.id}`, 'ArcGIS REST layer metadata');
+    } else if (layer.type === 'geojson') {
+      addLink(layer.url, 'ArcGIS FeatureServer layer');
+    } else if (layer.type === 'esri-tile') {
+      addLink(layer.url, 'ArcGIS MapServer tile service');
+    } else if (layer.type === 'wms') {
+      addLink(`${layer.url}?SERVICE=WMS&REQUEST=GetCapabilities`, 'WMS GetCapabilities');
+    }
+
+    if (layer.portalUrl) {
+      addLink(layer.portalUrl, `${layer.categoryLabel} portal`);
+    } else {
+      addLink(LISTDATA_URL, 'LISTdata Open Data portal');
+    }
 
     for (const rawUrl of [...extractUrls(meta?.description), ...extractUrls(layer.serviceDescription)]) {
       const cleanUrl = rawUrl.replace(/[.,;:!?)]+$/, '');
-      if (!/^https?:\/\//i.test(cleanUrl) || seenUrls.has(cleanUrl)) continue;
-      seenUrls.add(cleanUrl);
-      const li = document.createElement('li');
-      li.appendChild(createExternalLink(cleanUrl, cleanUrl));
-      linksList.appendChild(li);
+      if (!/^https?:\/\//i.test(cleanUrl)) continue;
+      addLink(cleanUrl, cleanUrl);
     }
 
     frag.append(sourceHeading, copyrightP, linksList);

@@ -292,6 +292,43 @@ export function initIdentify(map, getActiveLayers) {
     }
   }
 
+  function identifyGeoJsonLayer(layer, point) {
+    const renderedIds = [
+      `overlay-layer-${layer.id}`,
+      `overlay-layer-${layer.id}-outline`
+    ].filter(id => map.getLayer(id));
+    if (renderedIds.length === 0) return;
+
+    const bbox = [[point.x - 6, point.y - 6], [point.x + 6, point.y + 6]];
+    const hits = map.queryRenderedFeatures(bbox, { layers: renderedIds });
+    if (hits.length === 0) return;
+
+    const seen = new Set();
+    const geojsonFeatures = [];
+    for (const hit of hits) {
+      const props = hit.properties || {};
+      const dedupeKey = props.OBJECTID ?? props.FID ?? JSON.stringify(props);
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      const uuid = createId();
+      const feature = {
+        type: 'Feature',
+        geometry: hit.geometry,
+        properties: { ...props, _uuid: uuid },
+        id: uuid,
+        uuid
+      };
+      featuresById.set(uuid, feature);
+      geojsonFeatures.push(feature);
+    }
+
+    if (geojsonFeatures.length === 0) return;
+    addDataToTable(layer.title, layer.id, geojsonFeatures);
+    addDataToMap(geojsonFeatures);
+    setDataDetailOpen(true);
+  }
+
   map.on('click', (e) => {
     identifyController?.abort();
     clearIdentifyResults();
@@ -309,7 +346,11 @@ export function initIdentify(map, getActiveLayers) {
     const imageDisplay = `${canvas.width},${canvas.height},96`;
 
     for (const layer of activeLayers) {
-      identifyFeature(layer, lng, lat, mapExtent, imageDisplay, signal);
+      if (layer.type === 'esri') {
+        identifyFeature(layer, lng, lat, mapExtent, imageDisplay, signal);
+      } else if (layer.type === 'geojson') {
+        identifyGeoJsonLayer(layer, e.point);
+      }
     }
   });
 
