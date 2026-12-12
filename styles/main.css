@@ -86,8 +86,8 @@ html, body {
 .nav-left, .nav-right { display: flex; align-items: center; gap: 8px; }
 .nav-brand-group {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   white-space: nowrap;
 }
 .nav-brand {
@@ -97,6 +97,7 @@ html, body {
   color: #fff;
   font-weight: 700;
   font-size: 20px;
+  line-height: 1;
   letter-spacing: -0.02em;
   text-decoration: none;
 }
@@ -109,16 +110,19 @@ html, body {
   color: rgba(255, 255, 255, 0.85);
   font-size: 13px;
   font-weight: 400;
+  line-height: 1;
+  margin-top: 0.18em;
 }
 .nav-byline a {
   color: #fff;
   font-weight: 500;
-  text-decoration: none;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.45);
-  transition: border-color 0.15s ease;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.45);
+  text-underline-offset: 2px;
+  transition: text-decoration-color 0.15s ease;
 }
 .nav-byline a:hover {
-  border-bottom-color: #fff;
+  text-decoration-color: #fff;
 }
 .nav-btn {
   background: none;
@@ -636,6 +640,18 @@ html, body {
 }
 .group-count:empty { display: none; }
 
+.layer-section-divider {
+  margin: 12px -12px 0;
+  padding: 10px 12px 4px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+.layer-section-divider.hidden { display: none; }
+
 .specialised-section {
   margin-top: 10px;
   padding-top: 8px;
@@ -926,6 +942,27 @@ html, body {
   background: #fff;
   border-radius: 3px;
   padding: 1px;
+}
+.layer-legend-swatch {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: inline-block;
+  border: 2px solid var(--swatch-color, var(--brand));
+  background: color-mix(in srgb, var(--swatch-color, var(--brand)) 35%, transparent);
+  border-radius: 3px;
+}
+.layer-legend-swatch.swatch-point {
+  border-radius: 50%;
+  background: var(--swatch-color, var(--brand));
+  border-color: #fff;
+  box-shadow: 0 0 0 1px var(--swatch-color, var(--brand));
+}
+.layer-legend-swatch.swatch-line {
+  height: 3px;
+  border: none;
+  background: var(--swatch-color, var(--brand));
+  border-radius: 2px;
 }
 .layer-info-links { word-break: break-word; }
 .modal-footer {

@@ -63,8 +63,10 @@ export const SKY_CONFIG = {
 
 export const HIDDEN_PROPS = new Set([
   '_uuid', 'bbox', 'SHAPE.LEN', 'SHAPE', 'SHAPE.AREA', 'LIST_GUID',
-  'OBJECTID', 'Shape', 'Shape.STLength()', 'Shape.STArea()',
-  'Shape_Length', 'Shape_Area'
+  'OBJECTID', 'OBJECTID_1', 'FID', 'GlobalID',
+  'Shape', 'Shape.STLength()', 'Shape.STArea()', 'Shape_Length', 'Shape_Area',
+  'ET_CREATOR', 'ET_CREATED', 'ET_EDITOR', 'ET_MODIFIED',
+  'CreationDate', 'Creator', 'EditDate', 'Editor'
 ]);
 
 export const SELECTABLE_LAYERS = ['selected-fills', 'selected-lines', 'selected-circles'];

@@ -9,6 +9,7 @@ import {
   SPECIALISED_CATEGORIES,
   SPECIALISED_SERVICE_PATTERNS
 } from './config.js';
+import { EXTERNAL_CATEGORIES, EXTERNAL_LAYERS } from './external-layers.js';
 import { initLayerInfo } from './layer-info.js';
 import { setParam } from './url-state.js';
 
@@ -199,43 +200,136 @@ export function initLayers(map, initialLayerIds) {
     onToggleLayer: (layerId) => toggleLayer(layerId)
   });
 
-  function addLayerToMap(layer) {
-    const srcId = `overlay-${layer.id}`;
-    const lyrId = `overlay-layer-${layer.id}`;
-    const tileUrl = `${layer.url}/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857` +
-      `&size=512,512&format=png32&transparent=true&layers=show:${layer.meta.id}&f=image`;
+  function getMapLayerIds(layerId) {
+    return [`overlay-layer-${layerId}`, `overlay-layer-${layerId}-outline`].filter(id => map.getLayer(id));
+  }
 
-    map.addSource(srcId, { type: 'raster', tiles: [tileUrl], tileSize: 512 });
+  function addRasterOverlay(srcId, lyrId, sourceSpec, layer) {
+    map.addSource(srcId, {
+      type: 'raster',
+      ...sourceSpec,
+      ...(layer.attribution ? { attribution: layer.attribution } : {})
+    });
     map.addLayer({
       id: lyrId,
       type: 'raster',
       source: srcId,
+      layout: { visibility: layer.visible ? 'visible' : 'none' },
       paint: { 'raster-opacity': layer.opacity ?? 1 }
     });
+  }
 
+  function addGeoJsonOverlay(srcId, lyrId, layer) {
+    const emptyFc = { type: 'FeatureCollection', features: [] };
+    const opacity = layer.opacity ?? 1;
+    const color = layer.color || '#F24F26';
+
+    map.addSource(srcId, {
+      type: 'geojson',
+      data: layer._geojson ?? emptyFc,
+      ...(layer.attribution ? { attribution: layer.attribution } : {})
+    });
+
+    if (layer.geomType === 'point') {
+      map.addLayer({
+        id: lyrId,
+        type: 'circle',
+        source: srcId,
+        paint: {
+          'circle-radius': 6,
+          'circle-color': color,
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 1.5,
+          'circle-opacity': opacity,
+          'circle-stroke-opacity': opacity
+        }
+      });
+    } else if (layer.geomType === 'line') {
+      map.addLayer({
+        id: lyrId,
+        type: 'line',
+        source: srcId,
+        paint: { 'line-color': color, 'line-width': 3, 'line-opacity': opacity }
+      });
+    } else {
+      map.addLayer({
+        id: lyrId,
+        type: 'fill',
+        source: srcId,
+        paint: { 'fill-color': color, 'fill-opacity': opacity * 0.35 }
+      });
+      map.addLayer({
+        id: `${lyrId}-outline`,
+        type: 'line',
+        source: srcId,
+        paint: { 'line-color': color, 'line-width': 2, 'line-opacity': opacity }
+      });
+    }
+
+    if (!layer._geojson) {
+      fetch(`${layer.url}/query?where=1%3D1&outFields=*&outSR=4326&f=geojson`)
+        .then(resp => {
+          if (!resp.ok) throw new Error(`Feature query returned ${resp.status}`);
+          return resp.json();
+        })
+        .then(data => {
+          if (data?.type !== 'FeatureCollection') {
+            throw new Error(data?.error?.message || 'Unexpected GeoJSON response');
+          }
+          layer._geojson = data;
+          const src = map.getSource(srcId);
+          if (src) src.setData(data);
+        })
+        .catch(err => console.warn(`Failed to load vector layer ${layer.title}`, err));
+    }
+  }
+
+  function addLayerToMap(layer) {
+    const srcId = `overlay-${layer.id}`;
+    const lyrId = `overlay-layer-${layer.id}`;
+    layer.opacity = layer.opacity ?? layer.defaultOpacity ?? 1;
     layer.added = true;
     layer.visible = true;
+
+    if (layer.type === 'esri-tile') {
+      addRasterOverlay(srcId, lyrId, {
+        tiles: [`${layer.url}/tile/{z}/{y}/{x}`],
+        tileSize: 256,
+        maxzoom: layer.maxzoom ?? 18
+      }, layer);
+    } else if (layer.type === 'wms') {
+      const tileUrl = `${layer.url}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap` +
+        `&LAYERS=${encodeURIComponent(layer.wmsLayer)}&STYLES=&SRS=EPSG:3857` +
+        `&BBOX={bbox-epsg-3857}&WIDTH=512&HEIGHT=512&FORMAT=image/png&TRANSPARENT=TRUE`;
+      addRasterOverlay(srcId, lyrId, { tiles: [tileUrl], tileSize: 512 }, layer);
+    } else if (layer.type === 'geojson') {
+      addGeoJsonOverlay(srcId, lyrId, layer);
+    } else {
+      const tileUrl = `${layer.url}/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857` +
+        `&size=512,512&format=png32&transparent=true&layers=show:${layer.meta.id}&f=image`;
+      addRasterOverlay(srcId, lyrId, { tiles: [tileUrl], tileSize: 512 }, layer);
+    }
   }
 
   function removeLayerFromMap(layerId) {
-    const lyrId = `overlay-layer-${layerId}`;
+    for (const id of getMapLayerIds(layerId)) {
+      map.removeLayer(id);
+    }
     const srcId = `overlay-${layerId}`;
-    if (map.getLayer(lyrId)) map.removeLayer(lyrId);
     if (map.getSource(srcId)) map.removeSource(srcId);
 
     const layer = layersById.get(layerId);
     if (layer) {
       layer.added = false;
       layer.visible = false;
-      layer.opacity = 1;
+      layer.opacity = layer.defaultOpacity ?? 1;
     }
   }
 
   function syncMapLayerOrder() {
     const beforeId = [...SELECTABLE_LAYERS, ...HIGHLIGHT_LAYERS].find(id => map.getLayer(id));
     for (let i = activeLayerIds.length - 1; i >= 0; i -= 1) {
-      const lyrId = `overlay-layer-${activeLayerIds[i]}`;
-      if (map.getLayer(lyrId)) {
+      for (const lyrId of getMapLayerIds(activeLayerIds[i])) {
         map.moveLayer(lyrId, beforeId);
       }
     }
@@ -250,8 +344,7 @@ export function initLayers(map, initialLayerIds) {
     if (!layer) return;
 
     layer.visible = visible;
-    const lyrId = `overlay-layer-${layerId}`;
-    if (map.getLayer(lyrId)) {
+    for (const lyrId of getMapLayerIds(layerId)) {
       map.setLayoutProperty(lyrId, 'visibility', visible ? 'visible' : 'none');
     }
 
@@ -269,9 +362,19 @@ export function initLayers(map, initialLayerIds) {
 
     const clamped = Math.min(1, Math.max(0, opacity));
     layer.opacity = clamped;
-    const lyrId = `overlay-layer-${layerId}`;
-    if (map.getLayer(lyrId)) {
-      map.setPaintProperty(lyrId, 'raster-opacity', clamped);
+    for (const lyrId of getMapLayerIds(layerId)) {
+      const mapLayer = map.getLayer(lyrId);
+      if (!mapLayer) continue;
+      if (mapLayer.type === 'raster') {
+        map.setPaintProperty(lyrId, 'raster-opacity', clamped);
+      } else if (mapLayer.type === 'circle') {
+        map.setPaintProperty(lyrId, 'circle-opacity', clamped);
+        map.setPaintProperty(lyrId, 'circle-stroke-opacity', clamped);
+      } else if (mapLayer.type === 'line') {
+        map.setPaintProperty(lyrId, 'line-opacity', clamped);
+      } else if (mapLayer.type === 'fill') {
+        map.setPaintProperty(lyrId, 'fill-opacity', clamped * 0.35);
+      }
     }
   }
 
@@ -592,6 +695,7 @@ export function initLayers(map, initialLayerIds) {
 
     let matchCount = 0;
     let specialisedMatchCount = 0;
+    let externalMatchCount = 0;
 
     for (const group of listEl.querySelectorAll('.layer-group')) {
       const isPopular = group.dataset.group === '__popular__';
@@ -601,6 +705,7 @@ export function initLayers(map, initialLayerIds) {
       }
 
       const inSpecialised = Boolean(group.closest('.specialised-groups'));
+      const isExternal = group.dataset.source === 'external';
       let hasVisible = false;
       for (const el of group.querySelectorAll('.layer-group-items .layer-row')) {
         const match = !hasQuery || matches(el);
@@ -610,11 +715,17 @@ export function initLayers(map, initialLayerIds) {
           if (hasQuery) {
             matchCount += 1;
             if (inSpecialised) specialisedMatchCount += 1;
+            if (isExternal) externalMatchCount += 1;
           }
         }
       }
       group.style.display = hasVisible ? '' : 'none';
       group.classList.toggle('filter-match', hasQuery && hasVisible);
+    }
+
+    const externalDivider = listEl.querySelector('.layer-section-divider');
+    if (externalDivider) {
+      externalDivider.classList.toggle('hidden', hasQuery && externalMatchCount === 0);
     }
 
     const specialisedToggle = listEl.querySelector('.specialised-toggle');
@@ -667,7 +778,11 @@ export function initLayers(map, initialLayerIds) {
     listEl.replaceChildren(createStatusMessage('Loading layers…', true));
 
     try {
-      const catalogResp = await fetch(`${baseURL}${startFolder}?f=pjson`);
+      const nchServiceUrl = `${baseURL}NCH/NCH_Public/MapServer`;
+      const [catalogResp, nchResult] = await Promise.all([
+        fetch(`${baseURL}${startFolder}?f=pjson`),
+        fetch(`${nchServiceUrl}?f=pjson`).then(r => (r.ok ? r.json() : null)).catch(() => null)
+      ]);
       if (!catalogResp.ok) throw new Error(`Catalog request failed (${catalogResp.status})`);
       const catalog = await catalogResp.json();
       const services = (catalog.services || []).filter(s => s.type === 'MapServer');
@@ -784,6 +899,63 @@ export function initLayers(map, initialLayerIds) {
           itemsEl.appendChild(createBrowseLayerRow(layer, false, toggleLayer, layerInfo.openLayerInfo));
         }
         frag.appendChild(groupEl);
+      }
+
+      const roadkillCat = EXTERNAL_CATEGORIES.find(c => c.key === 'list-roadkill');
+      const nchDescription = nchResult?.serviceDescription || nchResult?.description || '';
+      const roadkillLayers = (nchResult?.layers || []).map(lyr => ({
+        id: `nch-roadkill-${lyr.id}`,
+        title: lyr.name,
+        categoryKey: 'list-roadkill',
+        categoryLabel: roadkillCat?.label || 'Wildlife Roadkill (the LIST)',
+        attribution: roadkillCat?.attribution || '',
+        portalUrl: roadkillCat?.portalUrl || '',
+        serviceLabel: `NCH/NCH_Public (#${lyr.id})`,
+        serviceDescription: nchDescription,
+        searchText: lyr.name.toLowerCase(),
+        meta: lyr,
+        url: nchServiceUrl,
+        type: 'esri',
+        added: false,
+        visible: false,
+        opacity: 1
+      }));
+
+      const allExternalLayers = [
+        ...EXTERNAL_LAYERS.map(layer => ({ ...layer })),
+        ...roadkillLayers
+      ];
+      for (const layer of allExternalLayers) {
+        layersById.set(layer.id, layer);
+      }
+
+      const externalGroups = EXTERNAL_CATEGORIES.map((cat) => {
+        const layers = allExternalLayers.filter(l => l.categoryKey === cat.key);
+        if (!cat.preserveOrder) {
+          layers.sort((a, b) => a.title.localeCompare(b.title));
+        }
+        return { ...cat, layers };
+      }).filter(group => group.layers.length > 0);
+
+      if (externalGroups.length > 0) {
+        const divider = document.createElement('div');
+        divider.className = 'layer-section-divider';
+        divider.textContent = 'Other Tasmanian Sources';
+        frag.appendChild(divider);
+
+        for (const group of externalGroups) {
+          const { groupEl, itemsEl } = createGroupElement({
+            key: group.key,
+            label: group.label,
+            collapsed: true,
+            totalCount: group.layers.length
+          });
+          groupEl.dataset.source = 'external';
+          for (const layer of group.layers) {
+            itemsEl.appendChild(createBrowseLayerRow(layer, false, toggleLayer, layerInfo.openLayerInfo));
+          }
+          frag.appendChild(groupEl);
+        }
       }
 
       if (specialisedBuckets.length > 0) {
