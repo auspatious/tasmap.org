@@ -151,11 +151,8 @@ export const POPULAR_LAYER_MATCHERS = [
   { service: 'CadastreParcels', title: 'Cadastral Parcels' },
   { service: 'PlanningOnline', title: 'Tasmanian Planning Scheme Zones' },
   { service: 'PlanningOnline', title: 'Tasmanian Planning Scheme Code Overlay' },
-  { service: 'CadastreAndAdministrative', title: 'Tasmanian Reserve Estate' },
-  { service: 'CadastreAndAdministrative', title: 'Land Tenure' },
   { service: 'NaturalEnvironment', title: 'TASVEG 4.0 Groups' },
   { service: 'TopographyAndRelief', title: '10m Contours' },
   { id: 'ht-register' },
-  { id: 'mrt-wms-geology-250k' },
-  { id: 'hydro-lake-levels' }
+  { id: 'mrt-wms-geology-250k' }
 ];
