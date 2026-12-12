@@ -869,38 +869,6 @@ export function initLayers(map, initialLayerIds) {
       const coreBuckets = sortedBuckets.filter(b => !b.specialised);
       const specialisedBuckets = sortedBuckets.filter(b => b.specialised);
 
-      const frag = document.createDocumentFragment();
-
-      const popularLayers = POPULAR_LAYER_MATCHERS
-        .map(m => layersByServiceTitle.get(`${m.service}::${m.title}`))
-        .filter(Boolean);
-
-      if (popularLayers.length > 0) {
-        const { groupEl, itemsEl } = createGroupElement({
-          key: '__popular__',
-          label: 'Popular Layers',
-          collapsed: false,
-          isPopular: true
-        });
-        for (const layer of popularLayers) {
-          itemsEl.appendChild(createBrowseLayerRow(layer, false, toggleLayer, layerInfo.openLayerInfo));
-        }
-        frag.appendChild(groupEl);
-      }
-
-      for (const bucket of coreBuckets) {
-        const { groupEl, itemsEl } = createGroupElement({
-          key: bucket.key,
-          label: bucket.label,
-          collapsed: true,
-          totalCount: bucket.layers.length
-        });
-        for (const layer of bucket.layers) {
-          itemsEl.appendChild(createBrowseLayerRow(layer, false, toggleLayer, layerInfo.openLayerInfo));
-        }
-        frag.appendChild(groupEl);
-      }
-
       const roadkillCat = EXTERNAL_CATEGORIES.find(c => c.key === 'list-roadkill');
       const nchDescription = nchResult?.serviceDescription || nchResult?.description || '';
       const roadkillLayers = (nchResult?.layers || []).map(lyr => ({
@@ -927,6 +895,38 @@ export function initLayers(map, initialLayerIds) {
       ];
       for (const layer of allExternalLayers) {
         layersById.set(layer.id, layer);
+      }
+
+      const frag = document.createDocumentFragment();
+
+      const popularLayers = POPULAR_LAYER_MATCHERS
+        .map(m => (m.id ? layersById.get(m.id) : layersByServiceTitle.get(`${m.service}::${m.title}`)))
+        .filter(Boolean);
+
+      if (popularLayers.length > 0) {
+        const { groupEl, itemsEl } = createGroupElement({
+          key: '__popular__',
+          label: 'Popular Layers',
+          collapsed: false,
+          isPopular: true
+        });
+        for (const layer of popularLayers) {
+          itemsEl.appendChild(createBrowseLayerRow(layer, false, toggleLayer, layerInfo.openLayerInfo));
+        }
+        frag.appendChild(groupEl);
+      }
+
+      for (const bucket of coreBuckets) {
+        const { groupEl, itemsEl } = createGroupElement({
+          key: bucket.key,
+          label: bucket.label,
+          collapsed: true,
+          totalCount: bucket.layers.length
+        });
+        for (const layer of bucket.layers) {
+          itemsEl.appendChild(createBrowseLayerRow(layer, false, toggleLayer, layerInfo.openLayerInfo));
+        }
+        frag.appendChild(groupEl);
       }
 
       const externalGroups = EXTERNAL_CATEGORIES.map((cat) => {
