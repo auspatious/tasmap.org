@@ -86,14 +86,12 @@ html, body {
 .nav-left, .nav-right { display: flex; align-items: center; gap: 8px; }
 .nav-brand-group {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 7px;
   white-space: nowrap;
 }
 .nav-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  display: inline-block;
   color: #fff;
   font-weight: 700;
   font-size: 20px;
@@ -104,14 +102,14 @@ html, body {
 .nav-logo {
   width: 18px;
   height: 20px;
-  flex-shrink: 0;
+  vertical-align: -0.18em;
+  margin-right: 6px;
 }
 .nav-byline {
   color: rgba(255, 255, 255, 0.85);
   font-size: 13px;
   font-weight: 400;
   line-height: 1;
-  margin-top: 0.18em;
 }
 .nav-byline a {
   color: #fff;
@@ -1128,8 +1126,8 @@ html, body {
     left: auto;
     min-width: 220px;
   }
-  .nav-brand { font-size: 17px; gap: 5px; }
-  .nav-logo { width: 15px; height: 17px; }
+  .nav-brand { font-size: 17px; }
+  .nav-logo { width: 15px; height: 17px; margin-right: 5px; }
   .nav-byline { font-size: 11px; }
 }
 
